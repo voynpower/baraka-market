@@ -3,7 +3,7 @@
   const isLocal = LOCAL_HOSTS.has(window.location.hostname);
   const apiBaseUrl = isLocal
     ? 'http://localhost:3000'
-    : 'https://baraka-market.onrender.com';
+    : 'https://baraka-api.duckdns.org';
 
   window.BarakaConfig = {
     apiBaseUrl,
