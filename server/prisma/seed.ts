@@ -30,6 +30,12 @@ async function main() {
   // 2. Sample Products (Optional but good for testing)
   const productCount = await prisma.product.count();
   if (productCount === 0) {
+    const defaultSeller = await prisma.seller.findFirst({
+      where: { status: 'approved' },
+      orderBy: { id: 'asc' },
+    });
+
+    if (defaultSeller) {
       await prisma.product.create({
         data: {
           name: 'iPhone 15 Pro',
@@ -37,10 +43,12 @@ async function main() {
           price: 999,
           mainImage: 'https://images.unsplash.com/photo-1696446701796-da61225697cc?q=80&w=800',
           description: 'Premium smartphone from Apple.',
+          sellerId: defaultSeller.id,
           updatedAt: new Date()
         }
       });
       console.log('✅ Sample product created');
+    }
   }
 
   console.log('--- Seeding Finished ---');

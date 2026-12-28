@@ -1,5 +1,10 @@
 // server/src/products/products.service.ts
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -8,10 +13,75 @@ import { UpdateProductDto } from './dto/update-product.dto';
 export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
+  private async resolveApprovedSellerId(
+    requestedSellerId?: number | null,
+  ): Promise<number> {
+    let candidateSellerId: number;
+
+    if (requestedSellerId !== undefined && requestedSellerId !== null) {
+      if (
+        typeof requestedSellerId !== 'number' ||
+        !Number.isSafeInteger(requestedSellerId) ||
+        requestedSellerId <= 0
+      ) {
+        throw new BadRequestException(
+          'sellerId musbat butun son bo\'lishi kerak',
+        );
+      }
+      candidateSellerId = requestedSellerId;
+    } else {
+      const rawDefaultSellerId = process.env.DEFAULT_SELLER_ID?.trim();
+      if (!rawDefaultSellerId) {
+        throw new BadRequestException(
+          'Sotuvchi ko\'rsatilmagan. sellerId yuboring yoki DEFAULT_SELLER_ID ni sozlang.',
+        );
+      }
+
+      if (!/^\d+$/.test(rawDefaultSellerId)) {
+        throw new BadRequestException(
+          'DEFAULT_SELLER_ID musbat butun son bo\'lishi kerak',
+        );
+      }
+
+      const parsedDefaultSellerId = Number(rawDefaultSellerId);
+      if (
+        !Number.isSafeInteger(parsedDefaultSellerId) ||
+        parsedDefaultSellerId <= 0
+      ) {
+        throw new BadRequestException(
+          'DEFAULT_SELLER_ID musbat butun son bo\'lishi kerak',
+        );
+      }
+
+      candidateSellerId = parsedDefaultSellerId;
+    }
+
+    const seller = await this.prisma.seller.findUnique({
+      where: { id: candidateSellerId },
+      select: { id: true, status: true },
+    });
+
+    if (!seller) {
+      throw new BadRequestException('Tanlangan sotuvchi topilmadi');
+    }
+
+    if (seller.status !== 'approved') {
+      throw new ForbiddenException('Tanlangan sotuvchi tasdiqlanmagan');
+    }
+
+    return seller.id;
+  }
+
   async create(createProductDto: CreateProductDto) {
+    const sellerId = await this.resolveApprovedSellerId(
+      createProductDto.sellerId,
+    );
+    const { sellerId: _ignoredSellerId, ...rest } = createProductDto;
+
     return this.prisma.product.create({
       data: {
-        ...createProductDto,
+        ...rest,
+        sellerId,
         images: createProductDto.images ? JSON.stringify(createProductDto.images) : '[]',
         specs: createProductDto.specs ? JSON.stringify(createProductDto.specs) : '[]',
       },
@@ -70,10 +140,13 @@ export class ProductsService {
   }
 
   async update(id: number, updateProductDto: UpdateProductDto) {
+    const { sellerId: _ignoredSellerId, ...rest } =
+      updateProductDto as UpdateProductDto & { sellerId?: number };
+
     return this.prisma.product.update({
       where: { id },
       data: {
-        ...updateProductDto,
+        ...rest,
         images: updateProductDto.images ? JSON.stringify(updateProductDto.images) : undefined,
         specs: updateProductDto.specs ? JSON.stringify(updateProductDto.specs) : undefined,
       },

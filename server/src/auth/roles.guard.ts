@@ -21,7 +21,9 @@ export class RolesGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest();
     
     // Check if user has at least one of the required roles
-    const hasRole = requiredRoles.some((role) => user.role === role);
+    const hasRole = Boolean(
+      user && requiredRoles.some((role) => user.role === role),
+    );
     
     if (!hasRole) {
       throw new ForbiddenException('Ushbu amalni bajarish uchun huquqingiz yo\'q');
